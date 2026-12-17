@@ -1,0 +1,32 @@
+.venv/
+output/
+__pycache__/
+*.pyc
+cookies.txt
+.env
+keys.txt
+api_keys.txt
+keys.env
+.env.*.tmp
+keys.txt.txt
+client_secret*.json
+youtube_token.json
+youtube_queue.json
+presets.json
+channels.json
+channels_state.json
+output/_broll/
+
+# Autopilot / dashboard run state (the GitHub Action force-adds posted.json when it updates it)
+state/posted.json
+state/run-status.json
+state/*.json
+!state/.gitkeep
+cookies*.txt
+.netlify/
+netlify/node_modules/
+netlify/.env
+
+# Carry-over YouTube upload queue (the Action force-adds it)
+state/yt_queue.json
+state/yt_carry/

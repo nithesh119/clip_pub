@@ -1,0 +1,62 @@
+# Shorts Clip Creator - API keys (OPTIONAL)
+#
+# The app works fully WITHOUT any key: clip picking, hook titles, music and effects all run
+# locally on your PC. A free key only adds an AI second opinion for ranking clips and titles.
+#
+# 1. Copy this file to  keys.txt  (same folder as setup.bat and start.bat)
+# 2. Paste a key after the = sign (no spaces, no quotes). One free key is enough; more keys = more
+#    fallbacks when one provider is busy or out of free quota (they are tried in this order).
+# 3. Run setup.bat or start.bat. The keys are saved into .env and used every time.
+#
+# keys.txt and .env are NOT in the update zip, so extracting a new version never overwrites
+# your keys. Never share keys.txt or .env with anyone.
+
+# Groq (free, fast): https://console.groq.com/keys
+GROQ_API_KEY=
+
+# Cerebras (free tier): https://cloud.cerebras.ai  -> API Keys
+CEREBRAS_API_KEY=
+
+# OpenRouter (free ':free' models): https://openrouter.ai/keys
+OPENROUTER_API_KEY=
+
+# Mistral (free "Experiment" plan): https://console.mistral.ai/api-keys
+MISTRAL_API_KEY=
+
+# GitHub Models (free with a GitHub account; fine-grained token with "Models: read"):
+# https://github.com/settings/personal-access-tokens
+GITHUB_MODELS_TOKEN=
+
+# Google Gemini (free): https://aistudio.google.com/apikey
+GEMINI_API_KEY=
+
+# Optional, paid:
+OPENAI_API_KEY=
+XAI_API_KEY=
+
+# ---------------------------------------------------------------- B-roll (OPTIONAL)
+# Auto B-roll works with NO key: it uses free Creative-Commons images from Openverse
+# (https://openverse.org, anonymous, only licences that allow commercial use + changes; credits are
+# saved next to each short in short_NN_credits.txt). Keys below are optional FALLBACKS (stock videos/photos)
+# used when Openverse has nothing for a keyword or is busy. Order: Openverse (always, no key) -> Pixabay
+# (if key) -> Pexels (if key).
+
+# Pixabay (free): https://pixabay.com/api/docs/  (sign in, your key is shown on that page)
+PIXABAY_API_KEY=
+
+# Pexels (free, but new keys may be paused): https://www.pexels.com/api/
+PEXELS_API_KEY=
+
+# Optional: change the fallback order (names: groq cerebras openrouter mistral github gemini openai xai)
+# Put this line in .env instead of here:  LLM_ORDER=groq,cerebras,openrouter,mistral,github,gemini,openai,xai
+
+# ---------------------------------------------------------------- Postiz (OPTIONAL)
+# Post shorts through Postiz (YouTube Shorts, and Instagram Reels / TikTok / Facebook if you
+# connected them there). Get the API key from Postiz → Settings. Leave the URL blank for Postiz
+# Cloud, or set it to your self-hosted origin (https://your.domain).
+POSTIZ_API_KEY=
+# POSTIZ_API_URL=https://api.postiz.com
+
+# YouTube Data API v3 (optional, for Creative Commons viral search in autopilot / the dashboard).
+# Create an API key at https://console.cloud.google.com/apis/credentials and enable YouTube Data API v3.
+YOUTUBE_API_KEY=

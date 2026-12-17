@@ -1,0 +1,33 @@
+# Deploy this repository as its *own* Netlify site (not nitheshtharian.com).
+# In Netlify: Add site → Import from GitHub → pick this repo. Publish directory and
+# functions are set here, so you do not need the Netlify CLI.
+
+[build]
+  publish = "netlify/public"
+  functions = "netlify/functions"
+  command = "cd netlify && npm install --omit=dev"
+
+[functions]
+  node_bundler = "esbuild"
+  directory = "netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+# All /api/* calls go to the Node functions. The session cookie is checked there.
+[[redirects]]
+  from = "/api/media-fetch"
+  to = "/.netlify/functions/media-fetch"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api"
+  status = 200
+
+# SPA fallback
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

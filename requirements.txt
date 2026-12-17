@@ -1,0 +1,16 @@
+yt-dlp[default,curl-cffi]>=2026.10.26   # keep this updated: pip install -U "yt-dlp[default,curl-cffi]"
+deno>=2.0            # JS runtime yt-dlp needs for YouTube (pip-installable binary)
+faster-whisper>=1.1
+numpy>=1.26
+opencv-python-headless>=4.9
+fastapi>=0.110
+uvicorn>=0.29
+python-multipart>=0.0.9
+pillow>=10
+curl_cffi>=0.10          # browser impersonation for yt-dlp (fixes 'no impersonate target available')
+fonttools          # watermark: per-character font fallback (emoji / Indic scripts)
+# YouTube posting & scheduling (optional feature; the app works without connecting YouTube)
+google-api-python-client>=2.100
+google-auth-oauthlib>=1.2
+google-auth-httplib2>=0.2
+tzdata                   # time zones on Windows (Pacific quota reset, local schedule times)

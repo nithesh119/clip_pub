@@ -1,0 +1,229 @@
+# Daily "Clipper" delivery: trending Creative Commons video(s) -> 9 viral shorts -> Google Drive
+#   Clipper/DD-MM-YYYY/shorts_1.mp4 + shorts_1_details.txt … shorts_N, + credits.txt   (date = India date of the run)
+# Manual creation from the dashboard (mode=manual) goes to Clipper/DD-MM-YYYY/ManualCreation.
+#
+# Schedule: 23:17 UTC = 04:47 IST, so the set is in Drive well before 09:00 IST.
+#   - A run takes about 25-45 minutes on a 2-core runner (faster-whisper "base" int8, sources up to
+#     45 min preferred, cached packages/models); the job is stopped at 75 minutes (manual: 60).
+#   - GitHub may start scheduled runs late (often 5-30 min, worse at the top of the hour), so the
+#     start is early and on an off-peak minute: even a 45-minute delay plus a 75-minute run ends ~06:45.
+#   - Backup trigger 00:47 UTC = 06:17 IST: exits at once if today's set is already delivered,
+#     otherwise it makes the set again (done by ~07:30 IST at the latest).
+# Runs only on GitHub-hosted runners; your PC is not involved.
+name: Daily Drive shorts
+
+"on":
+  schedule:
+    - cron: "17 23 * * *"
+    - cron: "47 0 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "daily = automatic pick (Clipper/DD-MM-YYYY); manual = chosen videos (…/ManualCreation)"
+        default: "daily"
+        type: choice
+        options: [daily, manual]
+      video_ids:
+        description: "manual: YouTube video ids, comma-separated (Creative Commons only; licence is re-checked)"
+        required: false
+        type: string
+      count:
+        description: "How many shorts (blank = dashboard setting, default 9)"
+        required: false
+        type: string
+      job_id:
+        description: "Dashboard job id (optional)"
+        required: false
+        type: string
+
+concurrency:
+  group: daily-drive
+  cancel-in-progress: false
+
+# Least privilege: nothing at workflow level; the job asks only for what it needs.
+permissions: {}
+
+jobs:
+  drive:
+    runs-on: ubuntu-latest
+    # Public repo: only the schedule or the repository owner (the dashboard's token) may run this.
+    if: github.event_name == 'schedule' || github.actor == github.repository_owner
+    permissions:
+      contents: write
+      actions: write
+    # Free private plan: 2,000 min/month. A normal daily run takes ~25-45 min.
+    timeout-minutes: ${{ inputs.mode == 'manual' && 60 || 75 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Early exit (a few seconds, before any install): scheduled runs only continue in the repo chosen
+      # by "Daily automation runs on" (default private), and only while Send to Google Drive is ON.
+      - name: Should this scheduled run continue?
+        id: gate
+        env:
+          REPO_VISIBILITY: ${{ github.event.repository.visibility }}
+          GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          DASHBOARD_URL: ${{ secrets.DASHBOARD_URL }}
+          RUNNER_SECRET: ${{ secrets.RUNNER_SECRET }}
+        run: |
+          python3 .github/scripts/mask_secrets.py
+          python3 shorts.py gate --workflow drive
+
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.proceed != 'false'
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Record job start (for the minutes estimate)
+        if: steps.gate.outputs.proceed != 'false'
+        run: echo "JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Cache ffmpeg / font packages
+        if: steps.gate.outputs.proceed != 'false'
+        id: aptcache
+        uses: actions/cache@v4
+        with:
+          path: ~/.apt-debs
+          key: apt-debs-v1-${{ runner.os }}
+
+      - name: Install ffmpeg and fonts (from the cache when possible)
+        if: steps.gate.outputs.proceed != 'false'
+        run: |
+          mkdir -p ~/.apt-debs/partial
+          PKGS="ffmpeg fonts-noto-core fonts-noto-ui-core fonts-noto-color-emoji"
+          APT="sudo apt-get install -y --no-install-recommends -o Dir::Cache::archives=$HOME/.apt-debs"
+          if [ "${{ steps.aptcache.outputs.cache-hit }}" = "true" ] && $APT $PKGS; then
+            echo "Installed from cached packages."
+          else
+            sudo apt-get update
+            $APT $PKGS
+          fi
+          sudo chown -R "$USER" ~/.apt-debs
+
+      - name: Cache whisper / Hugging Face models
+        if: steps.gate.outputs.proceed != 'false'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/huggingface
+            ~/.cache/whisper
+          key: whisper-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+          restore-keys: whisper-${{ runner.os }}-
+
+      - name: Install Python dependencies
+        if: steps.gate.outputs.proceed != 'false'
+        run: pip install -r requirements.txt
+
+      - name: Write .env from GitHub secrets (never committed)
+        if: steps.gate.outputs.proceed != 'false'
+        env:
+          POSTIZ_API_KEY: ${{ secrets.POSTIZ_API_KEY }}
+          POSTIZ_API_URL: ${{ secrets.POSTIZ_API_URL }}
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+          GITHUB_MODELS_TOKEN: ${{ secrets.GITHUB_MODELS_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          YT_COOKIES: ${{ secrets.YT_COOKIES }}
+          DASHBOARD_URL: ${{ secrets.DASHBOARD_URL }}
+          RUNNER_SECRET: ${{ secrets.RUNNER_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: |
+          python3 .github/scripts/mask_secrets.py
+          python3 .github/scripts/write_env.py
+
+      - name: Folder and artifact names (India date)
+        if: steps.gate.outputs.proceed != 'false'
+        id: names
+        env:
+          MODE: ${{ inputs.mode || 'daily' }}
+        run: python shorts.py drive names --mode "$MODE"
+
+      - name: Make shorts and deliver to Google Drive
+        if: steps.gate.outputs.proceed != 'false'
+        id: make
+        env:
+          MODE: ${{ inputs.mode || 'daily' }}
+          VIDEO_IDS: ${{ inputs.video_ids }}
+          COUNT: ${{ inputs.count }}
+          SHORTS_RUN_STATUS: state/run-status.json
+          GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GITHUB_TOKEN: ${{ github.token }}
+          DASHBOARD_URL: ${{ secrets.DASHBOARD_URL }}
+          DASHBOARD_STATUS_URL: ${{ secrets.DASHBOARD_URL != '' && format('{0}/api/runner-status', secrets.DASHBOARD_URL) || '' }}
+          RUNNER_SECRET: ${{ secrets.RUNNER_SECRET }}
+          TZ: Asia/Kolkata
+          REPO_VISIBILITY: ${{ github.event.repository.visibility }}
+        run: |
+          set -e
+          python3 .github/scripts/mask_secrets.py
+          ARGS=(drive run --mode "$MODE")
+          [ -n "$VIDEO_IDS" ] && ARGS+=(--videos "$VIDEO_IDS")
+          [ -n "$COUNT" ] && ARGS+=(--count "$COUNT")
+          python shorts.py "${ARGS[@]}"
+
+      # Drive is the primary store. The artifact copy follows "Artifact copy" in the dashboard:
+      # off | preview (small low-bitrate copies, ~4 MB per short) | full. The free private plan has
+      # 500 MB of artifact storage, so the copy is skipped (with a warning) when it would pass
+      # artifact_budget_mb (default 450). If the Drive upload failed, the full set is always kept so
+      # the next run can retry. Public repo: anyone can download artifacts and read logs.
+      - name: Prepare the artifact copy (mode + storage budget)
+        id: art
+        if: ${{ steps.gate.outputs.proceed != 'false' && (always()) }}
+        env:
+          MODE: ${{ inputs.mode || 'daily' }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python shorts.py drive artifact --mode "$MODE"
+
+      - name: Keep the set as an artifact (3 days)
+        if: ${{ steps.gate.outputs.proceed != 'false' && (always() && steps.art.outputs.upload == 'true') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.names.outputs.artifact }}
+          path: output/artifact/
+          if-no-files-found: ignore
+          retention-days: 3
+          compression-level: 0
+
+      - name: Delete artifacts older than the newest 3 sets
+        if: ${{ steps.gate.outputs.proceed != 'false' && (always()) }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/prune_artifacts.py --keep 3
+
+      - name: Estimate Actions minutes (run summary + state/minutes-<workflow>.json)
+        if: ${{ steps.gate.outputs.proceed != 'false' && (!cancelled()) }}
+        run: python3 .github/scripts/record_minutes.py
+
+      - name: Commit posted history and Drive folder state (small JSON only, no videos)
+        if: ${{ steps.gate.outputs.proceed != 'false' && (!cancelled()) }}
+        run: |
+          git add -f state/minutes-*.json 2>/dev/null || true
+          git add -f state/posted.json state/drive_state.json 2>/dev/null || true
+          if git diff --staged --quiet; then
+            echo "No state change to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: record Drive delivery [skip ci]"
+          for i in 1 2 3; do
+            git pull --rebase --autostash && git push && exit 0
+            sleep 5
+          done
+          echo "Could not push state after 3 tries."
+          exit 1

@@ -1,0 +1,18 @@
+{
+  "name": "shorts-clip-creator-dashboard",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Netlify dashboard for Shorts Clip Creator (GitHub Actions + Postiz)",
+  "scripts": {
+    "test": "node --test functions/__tests__/*.test.js"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^8.1.0",
+    "tweetnacl": "^1.0.3",
+    "tweetnacl-util": "^0.15.1",
+    "libsodium-wrappers": "^0.7.15"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

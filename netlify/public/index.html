@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Shorts Clip Creator</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<main>
+  <div id="gate" class="login card hidden">
+    <h1>Shorts Clip <span>Creator</span></h1>
+    <p class="sub">Sign in to the dashboard. Jobs run on GitHub Actions — your PC is not required.</p>
+    <label>Password <input id="pw" type="password" autocomplete="current-password"></label>
+    <button type="button" id="signin" style="margin-top:12px">Sign in</button>
+    <div class="kmsg" id="gmsg"></div>
+  </div>
+
+  <div id="app" class="hidden">
+    <div class="top">
+      <div>
+        <h1>Shorts Clip <span>Creator</span></h1>
+        <p class="sub">Dashboard for creating and posting shorts. Rendering and posting happen on GitHub Actions, controlled from this page. Your PC does not need to stay on.</p>
+      </div>
+      <div class="hstate"><span class="pill" id="hupstate" title="Automation &amp; uploads">Uploads …</span><span class="pill" id="hdrive" title="Send to Google Drive">Drive …</span><button type="button" class="ghost sm" id="signout">Sign out</button></div>
+    </div>
+
+    <div class="tabs">
+      <button type="button" class="on" data-tab="create" id="t-create">🎬 Create</button>
+      <button type="button" data-tab="find" id="t-find">🔎 Find videos</button>
+      <button type="button" data-tab="auto" id="t-auto">⚙️ Autopilot</button>
+      <button type="button" data-tab="drive" id="t-drive">☁️ Drive</button>
+      <button type="button" data-tab="lib" id="t-lib">📚 Library</button>
+      <button type="button" data-tab="set" id="t-set">⚙️ Settings</button>
+    </div>
+
+    <section id="tab-create">
+      <div class="card">
+        <div class="opts">
+          <label style="grid-column:1/-1">YouTube (or other) link
+            <input id="url" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off">
+          </label>
+          <label>Or upload a video (limit <span id="ulimit">200</span> MB)
+            <input id="file" type="file" accept="video/*">
+          </label>
+          <label>Start time <input id="start" type="text" placeholder="00:00:00 or blank"></label>
+          <label>End time <input id="end" type="text" placeholder="end of video"></label>
+          <label>How many shorts <input id="clips" type="text" value="3" placeholder="3 or all"></label>
+          <label>Min length (s) <input id="minlen" type="number" value="15"></label>
+          <label>Max length (s) <input id="maxlen" type="number" value="60"></label>
+          <label>Preset <select id="preset"><option value="">Manual settings</option></select></label>
+          <label>Crop <select id="crop">
+            <option value="auto">Auto</option><option value="stream">Stream</option>
+            <option value="speaker">Speaker</option><option value="face">Face</option>
+            <option value="center">Center</option><option value="blur">Blur background</option>
+          </select></label>
+        </div>
+        <details class="more" open><summary>Captions, language &amp; cutting</summary>
+          <div class="opts">
+            <label>Caption style <select id="capstyle"><option>classic</option><option>mrbeast</option><option>hormozi</option><option>karaoke</option></select></label>
+            <label>Highlight colour <select id="capcolor"><option value="">Style default</option><option>yellow</option><option>green</option><option>red</option><option>cyan</option><option>pink</option><option>orange</option><option>white</option></select></label>
+            <label>Caption language <select id="capmode"><option value="original">Original (as spoken)</option><option value="translate">Translate</option></select></label>
+            <label>Language <select id="caplang"><option value="">Auto-detect</option><option value="ml">Malayalam</option><option value="hi">Hindi</option><option value="en">English</option></select></label>
+            <label class="check"><input type="checkbox" id="emoji"> Auto emoji above key words</label>
+            <label>Cut silences &amp; fillers <select id="cut"><option value="off">Off</option><option value="light">Light</option><option value="medium">Medium</option><option value="aggressive">Aggressive</option></select></label>
+          </div>
+        </details>
+        <details class="more"><summary>Effects, B-roll, music, watermark, end card, cover</summary>
+          <div class="sec">Effects (tick some, or leave empty for a tasteful mix of 2–3; heavy ones capped at 2)</div>
+          <div class="fxgrid" id="fxgrid"></div>
+          <div class="opts" style="margin-top:10px">
+            <label class="check"><input type="checkbox" id="broll"> Auto B-roll</label>
+            <label class="check"><input type="checkbox" id="retention"> Keyword zoom / retention</label>
+            <label>Music link or leave blank <input id="music" type="url" placeholder="https://…"></label>
+            <label>Watermark text <input id="wm" placeholder="@yourchannel"></label>
+            <label>End card (N of M) <input id="endcard" type="text" placeholder="e.g. 1"></label>
+            <label class="check"><input type="checkbox" id="cover" checked> Generate cover image</label>
+          </div>
+        </details>
+        <details class="more"><summary>Batch: many links at once</summary>
+          <label>One link per line, optionally followed by a time range
+            <textarea id="batch" placeholder="https://youtu.be/abc&#10;https://youtu.be/def 00:10:00-00:40:00"></textarea>
+          </label>
+        </details>
+        <button type="button" id="go" style="margin-top:14px">Create shorts on GitHub Actions</button>
+        <div class="kmsg" id="cmsg"></div>
+        <div id="runbox" class="hidden" style="margin-top:12px">
+          <div class="sec" style="margin:0 0 6px">Current run</div>
+          <div id="rstage" class="ytinfo">Starting…</div>
+          <div class="bar"><div id="rbar"></div></div>
+          <button type="button" class="ghost sm" id="rcancel">Cancel run</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-find" class="hidden">
+      <div class="card">
+        <h2 style="margin:0 0 6px;font-size:19px">🔎 Find videos to clip</h2>
+        <div class="warnbox">Only clip videos you have permission to use. Verify the licence yourself (the video page, About, or a clipping program) before posting, and credit the creator. Autopilot's default source is a verified Creative Commons video.</div>
+        <p class="ytinfo">The curated channel list lives in the repository (<code>channels.json</code>) and is optional. Use Autopilot → Video source to switch between Creative Commons search (default) and your list. Channel lookup uses the YouTube Data API key stored on this site, not your PC.</p>
+        <div class="sec">Creative Commons search (quick)</div>
+        <div class="row"><input id="ccq" type="search" placeholder="e.g. productivity talk"><button type="button" class="sm" id="ccgo">Search / preview</button></div>
+        <div id="cfind" class="ytinfo" style="margin-top:10px">Results appear here.</div>
+      </div>
+    </section>
+
+    <section id="tab-auto" class="hidden">
+      <div class="card">
+        <h2 style="margin:0 0 6px;font-size:19px">⚙️ Autopilot</h2>
+        <div class="switchbox" id="upswitch">
+          <div>
+            <b>Automation &amp; uploads: <span id="upstate" class="pill">…</span></b>
+            <div class="ytinfo" id="upinfo">Last daily run: … · Next daily run: …</div>
+          </div>
+          <button type="button" class="toggle" id="uptoggle" role="switch" aria-checked="true" aria-label="Turn uploads on or off">Turn OFF</button>
+        </div>
+        <p class="ytinfo">The daily Action (03:30 UTC = 09:00 IST) reads <code>config/autopilot.json</code> in the repo. Default source is a viral YouTube video licensed Creative Commons (licence verified on the video, not just the search result). Your channel list is an optional second mode.</p>
+        <div class="sec">Video source</div>
+        <div class="opts">
+          <label>Source <select id="asrc"><option value="cc">Creative Commons search (default)</option><option value="channels">My channel list</option></select></label>
+          <label>Topics / keywords <input id="atopics" placeholder="e.g. motivation, science talk"></label>
+          <label>Language <input id="alang" maxlength="8" placeholder="en"></label>
+          <label>Region <input id="aregion" maxlength="8" placeholder="IN"></label>
+          <label>Min views <input id="aminv" type="number" value="50000"></label>
+          <label>Published in the last (days) <input id="awin" type="number" value="30"></label>
+          <label>Min length (min) <input id="aminm" type="number" value="3"></label>
+          <label>Max length (min) <input id="amaxm" type="number" value="90"></label>
+          <label>Pick <select id="apick"><option value="viral">Most viral unused</option><option value="latest">Newest unused</option></select></label>
+          <label>Shorts per day (clips per run) <input id="aspd" type="number" min="1" max="50" step="1" value="3"></label>
+          <label>Posting window start (IST) <input id="awstart" type="time" value="08:00"></label>
+          <label>Posting window end (IST) <input id="awend" type="time" value="22:00"></label>
+          <label>Times of day <input id="atimes" value="08:00, 15:00, 22:00"></label>
+          <label class="check"><input type="checkbox" id="atmanual"> I edited the times myself (don't auto-spread)</label>
+          <label>Daily YouTube upload limit (quota) <input id="auplim" type="number" min="1" max="200" step="1" value="6"></label>
+          <label>Preset name <input id="apreset" placeholder="optional"></label>
+          <label>Posting method <select id="avia"><option value="youtube">Direct YouTube (default)</option><option value="postiz" class="postiz-only" hidden>Postiz (optional)</option></select></label>
+          <label>Blocklisted channel ids <textarea id="ablk" placeholder="UCxxxxxxxx (one per line)"></textarea></label>
+          <label class="check"><input type="checkbox" id="askipm" checked> Skip Music category and movie/episode/song-like titles</label>
+        </div>
+        <div class="acts">
+          <button type="button" id="asave">Save to repo</button>
+          <button type="button" class="ghost" id="apreview">Preview candidates</button>
+          <button type="button" class="ghost" id="arun">Run now</button>
+        </div>
+        <div class="kmsg" id="amsg"></div>
+        <p class="ytinfo" id="aquotahelp">The free YouTube Data API quota allows about 6 uploads per day. Anything above the daily upload limit is still made and queued, then uploaded automatically on the following days (carry-over). Raise the limit once Google approves a quota increase: <a href="https://support.google.com/youtube/contact/yt_api_form" target="_blank" rel="noopener">YouTube API quota request form</a>.</p>
+        <div class="note" id="abacklog"></div>
+        <div class="sec">Candidates</div>
+        <div id="acands" class="ytinfo">Press Preview candidates to list the current top Creative Commons videos (views + verified licence). Uses a few API units and is cached on the next run of the Action.</div>
+        <div class="sec">Posted history</div>
+        <div id="ahist" class="ytinfo">Loading…</div>
+      </div>
+    </section>
+
+
+    <section id="tab-drive" class="hidden">
+      <div class="card">
+        <h2 style="margin:0 0 6px;font-size:19px">☁️ Google Drive delivery (Clipper)</h2>
+        <p class="ytinfo">Every day GitHub Actions picks one or more trending Creative Commons videos, makes the shorts and puts them in <b>Clipper/DD-MM-YYYY</b> in your Google Drive (India date), before 09:00 IST. The YouTube uploads switch on the Autopilot tab is separate.</p>
+        <div class="switchbox" id="drswitch">
+          <div>
+            <b>Send to Google Drive: <span id="drstate" class="pill">…</span></b>
+            <div class="ytinfo" id="drinfo">Loading…</div>
+          </div>
+          <div class="hstate">
+            <button type="button" class="toggle" id="drtoggle" role="switch" aria-checked="true">Turn OFF</button>
+            <button type="button" class="ghost sm" id="gdconnect">Connect Google Drive</button>
+          </div>
+        </div>
+        <div class="opts">
+          <label>Daily shorts to Drive <input id="drcount" type="number" min="1" max="50" step="1" value="9"></label>
+          <label>GitHub artifact copy (newest 3 days) <select id="drart"><option value="preview">Small preview copies (default, ~35 MB a day)</option><option value="full">Full quality (may pass the 500 MB limit)</option><option value="off">Off — Google Drive only</option></select></label>
+        </div>
+        <p class="ytinfo">Google Drive is the main store. Free private repos get 500 MB of artifact storage; a copy that would pass 450 MB is skipped with a warning. If a Drive upload fails, the full set is still kept as an artifact so the next run can retry. In a public repository anyone can download artifacts and read run logs.</p>
+        <div class="note ok" id="drmin">Actions minutes: …</div>
+        <div class="opts">
+          <label>Daily automation runs on <select id="drrunner"><option value="private">Private repo (default)</option><option value="public">Public repo</option></select></label>
+        </div>
+        <p class="ytinfo" id="drrepos">Only one repo runs the daily schedules, so the same shorts are never made twice. Manual runs can use either repo.</p>
+        <div class="acts"><button type="button" id="drsave">Save Drive settings</button></div>
+        <div class="kmsg" id="drmsg"></div>
+        <div id="drlinks" class="ytinfo"></div>
+
+        <div class="sec">Manual creation → Clipper/<span id="drtoday">DD-MM-YYYY</span>/ManualCreation</div>
+        <div class="row"><input id="mtopics" type="search" placeholder="Topics (optional), e.g. science talk"><button type="button" class="sm ghost" id="mload">List trending CC videos</button></div>
+        <div id="mlist" class="ytinfo" style="margin-top:10px">Press List trending CC videos. Tick one or more.</div>
+        <div class="opts" style="margin-top:10px">
+          <label>Shorts count <input id="mcount" type="number" min="1" max="50" step="1" value="9"></label>
+          <label>Selected <input id="msel" readonly value="0 video(s)"></label>
+          <label>Run on <select id="mrepo"><option value="private">Private repo</option><option value="public">Public repo</option></select></label>
+        </div>
+        <p class="ytinfo" id="mreponote">Public repo: unlimited free Actions minutes, but its logs and artifacts can be seen by anyone on GitHub. Private repo: 2,000 free minutes a month, logs and artifacts private.</p>
+        <div class="acts"><button type="button" id="mgo">Create shorts → Google Drive</button></div>
+        <div class="kmsg" id="mmsg"></div>
+
+        <div class="sec">Artifact storage</div>
+        <p class="ytinfo" id="artuse">Loading…</p>
+        <div class="opts">
+          <label>Clear artifacts in <select id="artrepo"><option value="both">Both repos</option><option value="private">Private repo</option><option value="public">Public repo</option></select></label>
+          <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="artkeep" checked style="width:auto"> Keep sets waiting for a Drive retry</label>
+        </div>
+        <div class="acts"><button type="button" class="ghost" id="artclear">Clear artifacts</button></div>
+        <div class="kmsg" id="artmsg"></div>
+      </div>
+    </section>
+
+    <section id="tab-lib" class="hidden">
+      <div class="card">
+        <h2 style="margin:0 0 6px;font-size:19px">📚 Library &amp; posting</h2>
+        <p class="ytinfo">After a run finishes, the shorts are uploaded directly to YouTube by the GitHub runner (scheduled with publishAt, private until then). Download the artifact if you want the files. Each Creative Commons short already has <code>Courtesy: "title" by channel (CC BY) https://youtu.be/ID</code> at the end of the description and the original video id in the JSON.</p>
+        <div class="sec">Recent runs</div>
+        <div id="runs" class="ytinfo">Loading…</div>
+        <div class="postiz-only" hidden>
+          <div class="sec">Postiz channels (optional)</div>
+          <div id="pzch" class="ytinfo"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-set" class="hidden">
+      <div class="card">
+        <h2 style="margin:0 0 6px;font-size:19px">Settings</h2>
+        <p class="ytinfo">API keys and tokens live only as Netlify environment variables and GitHub Secrets — they are never sent to this browser. Local paths, <code>client_secret.json</code>, and <code>youtube_token.json</code> on a PC are not used here.</p>
+        <div id="ststatus" class="ytinfo">Loading…</div>
+        <div class="sec">yt-dlp cookies</div>
+        <p class="ytinfo">If YouTube blocks the GitHub runner, export <code>cookies.txt</code> from your browser (while signed in to YouTube) and paste it here. It is stored encrypted on this site and, when possible, written to the GitHub secret <code>YT_COOKIES</code>. Cookies expire — paste a fresh file if downloads start failing.</p>
+        <label>cookies.txt <textarea id="ck" placeholder="# Netscape HTTP Cookie File"></textarea></label>
+        <button type="button" id="cksave" style="margin-top:10px">Save cookies</button>
+        <div class="kmsg" id="ckmsg"></div>
+        <div class="sec">Direct YouTube (optional)</div>
+        <p class="ytinfo" id="ytoauth">Connect your YouTube channel here. This uses a Google <em>web</em> OAuth client (redirect URL <code>/api/youtube-oauth/callback</code>). The refresh token is saved as the GitHub secret <code>YT_REFRESH_TOKEN</code>, which the runner uses to upload. Nothing is saved on your PC.</p>
+        <button type="button" class="ghost" id="ytconnect">Connect YouTube</button>
+        <button type="button" class="ghost" id="gdconnect2">Connect Google Drive</button>
+      </div>
+    </section>
+  </div>
+</main>
+<script src="/daily-plan.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

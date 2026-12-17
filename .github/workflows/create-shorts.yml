@@ -1,0 +1,167 @@
+# On-demand render, started from the Netlify dashboard (or Actions → Run workflow).
+# All work happens on a GitHub-hosted runner. Your PC is not involved.
+name: Create shorts
+
+"on":
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: "Dashboard job id (optional)"
+        required: false
+        type: string
+      source_url:
+        description: "YouTube (or other) URL to clip. Leave blank to use upload_id or autopilot CC search."
+        required: false
+        type: string
+      upload_id:
+        description: "Id of a file uploaded in the dashboard (Netlify Blobs / release asset)"
+        required: false
+        type: string
+      settings_json:
+        description: "JSON of render + post settings (preset, captions, effects, source=cc/channels, …)"
+        required: false
+        type: string
+      autopilot:
+        description: "If true, ignore source_url and run autopilot (CC search by default)"
+        default: false
+        type: boolean
+
+# Least privilege: nothing at workflow level; the job asks only for what it needs.
+permissions: {}
+
+jobs:
+  create:
+    runs-on: ubuntu-latest
+    # Public repo: only the schedule or the repository owner (the dashboard's token) may run this.
+    if: github.event_name == 'schedule' || github.actor == github.repository_owner
+    permissions:
+      contents: write
+      actions: read
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Record job start (for the minutes estimate)
+        run: echo "JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Cache ffmpeg / font packages
+        id: aptcache
+        uses: actions/cache@v4
+        with:
+          path: ~/.apt-debs
+          key: apt-debs-v1-${{ runner.os }}
+
+      - name: Install ffmpeg and fonts (from the cache when possible)
+        run: |
+          mkdir -p ~/.apt-debs/partial
+          PKGS="ffmpeg fonts-noto-core fonts-noto-ui-core fonts-noto-color-emoji"
+          APT="sudo apt-get install -y --no-install-recommends -o Dir::Cache::archives=$HOME/.apt-debs"
+          if [ "${{ steps.aptcache.outputs.cache-hit }}" = "true" ] && $APT $PKGS; then
+            echo "Installed from cached packages."
+          else
+            sudo apt-get update
+            $APT $PKGS
+          fi
+          sudo chown -R "$USER" ~/.apt-debs
+
+      - name: Cache whisper / Hugging Face models
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/huggingface
+            ~/.cache/whisper
+          key: whisper-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+          restore-keys: whisper-${{ runner.os }}-
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Write .env from GitHub secrets
+        env:
+          POSTIZ_API_KEY: ${{ secrets.POSTIZ_API_KEY }}
+          POSTIZ_API_URL: ${{ secrets.POSTIZ_API_URL }}
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+          GITHUB_MODELS_TOKEN: ${{ secrets.GITHUB_MODELS_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          YT_COOKIES: ${{ secrets.YT_COOKIES }}
+          DASHBOARD_URL: ${{ secrets.DASHBOARD_URL }}
+          RUNNER_SECRET: ${{ secrets.RUNNER_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: |
+          python3 .github/scripts/mask_secrets.py
+          python3 .github/scripts/write_env.py
+
+      - name: Fetch an uploaded source file (if any)
+        if: ${{ inputs.upload_id != '' }}
+        env:
+          DASHBOARD_URL: ${{ secrets.DASHBOARD_URL }}
+          RUNNER_SECRET: ${{ secrets.RUNNER_SECRET }}
+          UPLOAD_ID: ${{ inputs.upload_id }}
+        run: python3 .github/scripts/fetch_upload.py
+
+      - name: Render shorts
+        env:
+          SHORTS_RUN_STATUS: state/run-status.json
+          DASHBOARD_STATUS_URL: ${{ secrets.DASHBOARD_URL != '' && format('{0}/api/runner-status', secrets.DASHBOARD_URL) || '' }}
+          RUNNER_SECRET: ${{ secrets.RUNNER_SECRET }}
+          JOB_ID: ${{ inputs.job_id }}
+          SOURCE_URL: ${{ inputs.source_url }}
+          UPLOAD_ID: ${{ inputs.upload_id }}
+          SETTINGS_JSON: ${{ inputs.settings_json }}
+          AUTOPILOT: ${{ inputs.autopilot }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          DASHBOARD_URL: ${{ secrets.DASHBOARD_URL }}
+          TZ: Asia/Kolkata
+        run: python3 .github/scripts/run_create.py
+
+      - name: Upload results (7 days)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shorts-${{ inputs.job_id || github.run_id }}
+          path: |
+            output/
+            state/posted.json
+            state/run-status.json
+            state/yt_queue.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Estimate Actions minutes (run summary + state/minutes-<workflow>.json)
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/record_minutes.py
+
+      - name: Commit state/posted.json if autopilot posted
+        if: ${{ !cancelled() }}
+        run: |
+          git add -f state/minutes-*.json 2>/dev/null || true
+          git add -f state/posted.json state/yt_queue.json || true
+          git add -f state/yt_carry || true
+          if git diff --staged --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: record autopilot posts [skip ci]"
+          for i in 1 2 3; do
+            git pull --rebase --autostash && git push && exit 0
+            sleep 5
+          done
+          echo "Could not push state after 3 tries."
+          exit 1

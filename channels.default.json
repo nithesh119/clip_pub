@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "note": "Curated starting list of creators who have PUBLICLY said they allow or encourage clipping, or who run clipping programs. YouTube does not publish this. Policies change: ALWAYS verify permission yourself (description, About page, Discord, clipping-program rules) before posting, credit the creator, and avoid their third-party music/footage.",
+  "channels": [
+    {"name": "Alex Hormozi", "url": "https://www.youtube.com/@AlexHormozi", "note": "Has publicly encouraged people to clip and repost his content with credit.", "source": "His public statements on podcasts/social media - verify current stance"},
+    {"name": "Leila Hormozi", "url": "https://www.youtube.com/@LeilaHormozi", "note": "Same company (Acquisition.com) content approach as Alex Hormozi; widely clipped.", "source": "Public statements - verify"},
+    {"name": "GaryVee", "url": "https://www.youtube.com/@garyvee", "note": "Long-time advocate of others repurposing his content.", "source": "Public statements - verify"},
+    {"name": "xQc", "url": "https://www.youtube.com/@xQcOW", "note": "Known permissive stance on clips/re-uploads of his streams; streams often contain third-party videos/music that are NOT his to license.", "source": "Public statements - verify"},
+    {"name": "Kai Cenat", "url": "https://www.youtube.com/@KaiCenat", "note": "Very widely clipped; has run paid clipping campaigns. Follow the campaign rules.", "source": "Clipping campaigns (e.g. on Whop) - verify current program"},
+    {"name": "IShowSpeed", "url": "https://www.youtube.com/@IShowSpeed", "note": "Very widely clipped; clipping campaigns have been run. Check current rules.", "source": "Clipping campaigns - verify current program"},
+    {"name": "MrBeast", "url": "https://www.youtube.com/@MrBeast", "note": "Has run clipping campaigns; music and third-party footage can still get claimed.", "source": "Clipping campaigns - verify current program"}
+  ]
+}

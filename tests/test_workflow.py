@@ -46,7 +46,7 @@ def test_daily_shorts_schedule_and_stack():
     raw = (WF / "daily-shorts.yml").read_text(encoding="utf-8")
     assert "sk-" not in raw and "gsk_" not in raw
     run = next(s for s in steps if s.get("name") == "Run autopilot")
-    assert "python shorts.py" in run["run"]
+    assert "python3 shorts.py" in run["run"]
     assert "autopilot" in run["run"]
     art = next(s for s in steps if "artifact" in (s.get("name") or "").lower())
     assert art["with"]["retention-days"] == 7

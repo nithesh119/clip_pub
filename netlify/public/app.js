@@ -398,6 +398,7 @@ function renderDrive(d) {
   const hp = $("#hdrive"); if (hp) { hp.textContent = "Drive " + (on ? "ON" : "OFF"); hp.className = "pill " + (on ? "on" : "off"); }
   const btn = $("#drtoggle"); if (btn) { btn.textContent = on ? "Turn OFF" : "Turn ON"; btn.className = "toggle " + (on ? "on" : "off"); btn.setAttribute("aria-checked", String(on)); }
   const c = $("#drcount"); if (c && document.activeElement !== c) c.value = d.drive_daily_count || 9;
+  const lg = $("#drlang"); if (lg && document.activeElement !== lg) lg.value = d.drive_language === undefined ? "en" : d.drive_language;
   const k = $("#drart"); if (k) k.value = d.artifact_mode || "preview";
   const rr = $("#drrunner"); if (rr && d.daily_runner) rr.value = d.daily_runner;
   const repos = (d.repos || []).map(r => r.key);
@@ -450,6 +451,7 @@ async function saveDrive(extra) {
     drive_daily_count: Math.max(1, Math.min(50, +$("#drcount").value || 9)),
     artifact_mode: $("#drart").value,
   }, extra || {});
+  if ($("#drlang")) body.drive_language = $("#drlang").value;
   const rr = $("#drrunner"); if (rr && rr.closest("label").style.display !== "none") body.daily_runner = rr.value;
   await api("/api/autopilot-config", { method: "POST", body });
 }
@@ -468,10 +470,33 @@ async function saveDrive(extra) {
 
 let MREPO = "";
 function updateSel() { const n = $$(".msel:checked").length; $("#msel").value = n + " video(s)"; }
+let MLINK = null;   // pasted YouTube link resolved by the server: {id, ...} when Creative Commons
+{ const b = $("#mlinkadd"); if (b) b.onclick = async () => {
+  const box = $("#mlinkbox"); const link = ($("#mlink").value || "").trim();
+  MLINK = null;
+  if (!link) { box.textContent = "Paste a YouTube link first."; return; }
+  box.textContent = "Checking the link and its licence…";
+  try {
+    const d = await api("/api/drive-lookup?url=" + encodeURIComponent(link));
+    const v = d.video || {};
+    const cc = !!v.creative_commons && !v.error;
+    box.innerHTML = `<div class=vgrid><label class="vc mpick"><img src="${esc(v.thumbnail || "")}" alt=""><div class=b>
+      <span class=mrow>${cc ? `<input type=checkbox class="msel mlinksel" value="${esc(v.id)}" checked>` : ""} <b>${esc(v.title || "")}</b></span>
+      <div class=m>${esc(v.channel || "")} · ${Number(v.views || 0).toLocaleString()} views · ${esc(v.duration || "")}</div>
+      <div class=m>${cc ? "<b>Creative Commons</b> (licence verified)" : `<b style="color:#f66">${esc(v.error || d.error || "Not Creative Commons")}</b>`}</div>
+      ${v.used ? `<div class=m><b>used${v.used_on ? " on " + esc(v.used_on) : ""}</b> — already clipped before (manual pick still allowed)</div>` : ""}
+      <a href="${esc(v.url || "")}" target=_blank rel=noopener>Open on YouTube</a></div></label></div>`;
+    if (cc) { MLINK = v; $$(".mlinksel").forEach(c => c.addEventListener("change", updateSel)); }
+    updateSel();
+  } catch (e) { box.textContent = e.message; }
+}; }
+{ const i = $("#mlink"); if (i) i.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("#mlinkadd").click(); } }); }
 { const b = $("#mload"); if (b) b.onclick = async () => {
   const box = $("#mlist"); box.textContent = "Searching (licence verified on each video)…";
   try {
-    const d = await api("/api/cc-preview?include_used=1&topics=" + encodeURIComponent($("#mtopics").value.trim()));
+    const lang = $("#mlang") ? $("#mlang").value : "";
+    const d = await api("/api/cc-preview?include_used=1&topics=" + encodeURIComponent($("#mtopics").value.trim()) +
+      "&language=" + encodeURIComponent(lang));
     const vids = (d && (d.videos || d.candidates)) || [];
     if (!vids.length) { box.textContent = "No unused Creative Commons videos matched. Try other topics."; return; }
     box.innerHTML = `<div class=vgrid>` + vids.map(v => `<label class="vc mpick"><img src="${esc(v.thumbnail||"")}" alt=""><div class=b>
@@ -500,14 +525,15 @@ async function pollManual() {
   setTimeout(pollManual, 10000);
 }
 { const b = $("#mgo"); if (b) b.onclick = async () => {
-  const ids = $$(".msel:checked").map(c => c.value);
-  if (!ids.length) { say($("#mmsg"), "Tick one or more videos first.", 1); return; }
+  const ids = [...new Set($$(".msel:checked").map(c => c.value))];
+  if (!ids.length) { say($("#mmsg"), "Tick one or more videos, or add a Creative Commons YouTube link first.", 1); return; }
+  const links = MLINK && ids.includes(MLINK.id) ? [MLINK.url] : [];
   const count = Math.max(1, Math.min(50, +$("#mcount").value || 9));
   if (!confirm(`Make ${count} short(s) from ${ids.length} video(s) on GitHub Actions and put them in Google Drive?`)) return;
   say($("#mmsg"), "Starting…");
   try {
     const repo = ($("#mrepo") && $("#mrepo").value) || "";
-    const d = await api("/api/drive-manual", { method: "POST", body: { video_ids: ids, count, repo } });
+    const d = await api("/api/drive-manual", { method: "POST", body: { video_ids: ids, links, count, repo } });
     MRUN = d.run && d.run.id; MREPO = d.repo_key || repo;
     say($("#mmsg"), `Queued: ${count} short(s) → ${d.drive_path}`);
     pollManual();
@@ -529,3 +555,12 @@ async function pollManual() {
     loadDrive();
   } catch (e) { say($("#artmsg"), e.message, 1); } finally { b.disabled = false; }
 }; }
+
+(async () => {
+  const sel = $("#mlang"); if (!sel) return;
+  try {
+    const d = await api("/api/autopilot-config");
+    const lang = String((d.config && d.config.language) || "en").trim().toLowerCase().split("-")[0];
+    if ([...sel.options].some(o => o.value === lang)) sel.value = lang;
+  } catch { /* keep English */ }
+})();

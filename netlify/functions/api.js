@@ -1,3 +1,8 @@
 const { handle } = require("./lib/handler");
+const store = require("./lib/store");
 
-exports.handler = async (event) => handle(event);
+// Lambda-compatible format: Blobs must be connected from the event (see lib/store.js).
+exports.handler = async (event) => {
+  store.connectBlobs(event);
+  return handle(event);
+};

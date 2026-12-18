@@ -6,6 +6,7 @@ const store = require("./lib/store");
 const box = require("./lib/crypto-box");
 
 exports.handler = async (event) => {
+  store.connectBlobs(event);   // Lambda-compatible format: Blobs must be connected from the event
   if (!auth.runnerOk(event)) {
     return { statusCode: 401, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ error: "runner secret missing or wrong" }) };
   }

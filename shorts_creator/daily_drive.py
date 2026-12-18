@@ -305,8 +305,17 @@ def stage_dir(date: str, manual: bool) -> Path:
 # ---------------------------------------------------------------- config
 def drive_config(cfg: dict | None = None) -> dict:
     from .daily_plan import normalize_config
-    from . import autopilot as ap
-    return normalize_config(cfg if cfg is not None else ap.load_config())
+    return normalize_config(cfg if cfg is not None else load_autopilot_config())
+
+
+def load_autopilot_config() -> dict:
+    """config/autopilot.json (stdlib only: also used by steps that run before pip install)."""
+    p = Path(os.environ.get("SHORTS_AUTOPILOT_FILE") or (ROOT / "config" / "autopilot.json"))
+    try:
+        d = read_json(p) if p.is_file() else {}
+    except (OSError, ValueError):
+        d = {}
+    return d if isinstance(d, dict) else {}
 
 
 # ---------------------------------------------------------------- render
@@ -484,6 +493,42 @@ def retry_pending(state: dict, drive=None, log=print, fetch=fetch_artifact) -> i
     return done
 
 
+# ---------------------------------------------------------------- language
+def lang_code(x) -> str:
+    """'en-US' -> 'en' (same rule as the dashboard's Manual creation language filter)."""
+    return str(x or "").strip().lower().replace("_", "-").split("-")[0]
+
+
+def declared_language(v: dict) -> str:
+    """Declared language of a video: defaultAudioLanguage first, then defaultLanguage; '' if none."""
+    return lang_code(v.get("audio_language") or v.get("default_language") or v.get("language"))
+
+
+def language_filter(videos: list[dict], lang: str, mode: str = "declared", log=None) -> list[dict]:
+    """Keep videos in `lang` and put confirmed ones first.
+
+    declared: drop videos that declare a different language; keep undeclared ones (YouTube often
+              omits the field), after the confirmed ones.
+    strict:   keep only videos declared in `lang`.
+    any:      no filtering."""
+    lang = lang_code(lang)
+    if not lang or mode == "any":
+        return list(videos)
+    confirmed, unknown, other = [], [], 0
+    for v in videos:
+        d = declared_language(v)
+        if d == lang:
+            confirmed.append(v)
+        elif not d and mode != "strict":
+            unknown.append(v)
+        else:
+            other += 1
+    if log and (other or unknown):
+        log(f"  language {lang}: {len(confirmed)} confirmed, {len(unknown)} with no declared language kept, "
+            f"{other} in another language dropped")
+    return confirmed + unknown
+
+
 # ---------------------------------------------------------------- sources
 def _distinct(videos: list[dict], used: set[str], seen: set[str] | None = None) -> list[dict]:
     """Drop repeats inside the list and anything already used (local or shared registry)."""
@@ -514,13 +559,17 @@ def _auto_candidates(cfg: dict, used: set[str], log=print) -> list[dict]:
     short_hi = min(float(hi), float(cfg.get("drive_max_minutes") or 45))
     base_window = int(cfg.get("window_days") or 30)
     base_views = int(cfg.get("min_views") or 0)
-    kw = dict(topics=cfg.get("topics") or "", language=cfg.get("language") or "", region=cfg.get("region") or "",
+    lang = lang_code(cfg.get("drive_language", "en"))
+    lmode = str(cfg.get("drive_language_mode") or "declared")
+    kw = dict(topics=cfg.get("topics") or "", language=lang or cfg.get("language") or "", region=cfg.get("region") or "",
               min_minutes=cfg.get("min_minutes"), blocklist=cfg.get("blocklist") or [], used=used, limit=15, log=log)
-    vids = _distinct(ccsearch.candidates(window_days=base_window, min_views=base_views, max_minutes=short_hi,
-                                         **kw).get("videos") or [], used)
+    def keep(vs):
+        return language_filter(_distinct(vs, used), lang, lmode, log=log)
+    vids = keep(ccsearch.candidates(window_days=base_window, min_views=base_views, max_minutes=short_hi,
+                                    **kw).get("videos") or [])
     if len(vids) < 3 and short_hi < float(hi):
         more = ccsearch.candidates(window_days=base_window, min_views=base_views, max_minutes=hi, **kw).get("videos") or []
-        vids = _distinct(vids + more, used)
+        vids = keep(vids + more)
     for wf, mf in WIDEN_STEPS:
         if vids:
             break
@@ -529,9 +578,10 @@ def _auto_candidates(cfg: dict, used: set[str], log=print) -> list[dict]:
         log(f"Only {len(vids)} unused CC video(s) passed the filters: widening the search to the last "
             f"{window} days and at least {views:,} views (used videos are never reused).")
         more = ccsearch.candidates(window_days=window, min_views=views, max_minutes=hi, **kw).get("videos") or []
-        vids = _distinct(vids + more, used)
+        vids = keep(vids + more)
     if not vids:
-        log("No unused Creative Commons video found even after widening the search. Nothing is reused.")
+        log("No unused Creative Commons video" + (f" in language {lang}" if lang and lmode != "any" else "")
+            + " found even after widening the search. Nothing is reused.")
     return vids
 
 
@@ -555,12 +605,46 @@ def _manual_videos(ids: list[str], log=print) -> list[dict]:
     return out
 
 
+YT_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "www.youtu.be",
+            "youtube-nocookie.com", "www.youtube-nocookie.com"}
+
+
+def video_id_from(text: str) -> str:
+    """A bare 11-char id, or a YouTube link (watch, youtu.be, shorts, embed, live; extra query
+    parameters allowed) -> the video id. Anything else -> ''."""
+    x = (text or "").strip().strip("<>")
+    if re.fullmatch(r"[\w-]{11}", x):
+        return x
+    if not re.match(r"(?i)^https?://", x):
+        if re.match(r"(?i)^(www\.|m\.)?(youtube\.com|youtu\.be)/", x):
+            x = "https://" + x
+        else:
+            return ""
+    try:
+        u = urllib.parse.urlsplit(x)
+    except ValueError:
+        return ""
+    host = (u.hostname or "").lower()
+    if host not in YT_HOSTS:
+        return ""
+    vid = ""
+    if host in ("youtu.be", "www.youtu.be"):
+        vid = u.path.strip("/").split("/")[0]
+    else:
+        parts = [p for p in u.path.split("/") if p]
+        if parts[:1] == ["watch"]:
+            vid = (urllib.parse.parse_qs(u.query).get("v") or [""])[0]
+        elif len(parts) >= 2 and parts[0] in ("shorts", "embed", "live", "v"):
+            vid = parts[1]
+    return vid if re.fullmatch(r"[\w-]{11}", vid or "") else ""
+
+
 def parse_ids(spec: str) -> list[str]:
     ids = []
     for x in re.split(r"[\s,]+", spec or ""):
-        x = x.strip()
-        if re.fullmatch(r"[\w-]{11}", x) and x not in ids:
-            ids.append(x)
+        vid = video_id_from(x)
+        if vid and vid not in ids:
+            ids.append(vid)
     return ids[:10]
 
 
@@ -738,9 +822,31 @@ def run(args, log=print, drive_factory=None) -> int:
     work = out_root().parent / "_drive_work" / date
     results, made = [], 0
     queue = list(plan)
+    tried = {str(v["id"]) for v, _ in plan}
     k = 0
-    while queue and made < count:
+    widened = False
+    max_tries = MAX_SOURCES + 3
+    while made < count and k < max_tries:
+        if not queue:
+            # Top-up: the chosen videos gave fewer usable shorts than asked. Take further unused
+            # trending videos (same language filter for daily runs; never a used or tried video).
+            nxt = next((v for v in spare if str(v["id"]) not in tried and str(v["id"]) not in used), None)
+            if nxt is None and not widened:
+                widened = True
+                try:
+                    more = _auto_candidates(cfg, used | tried, log=log)
+                except Exception as e:  # noqa: BLE001
+                    log(f"  could not search for more top-up videos: {type(e).__name__}")
+                    more = []
+                spare += [v for v in more if str(v["id"]) not in tried]
+                nxt = next((v for v in spare if str(v["id"]) not in tried and str(v["id"]) not in used), None)
+            if nxt is None:
+                break
+            log(f"Top-up: {made} of {count} short(s) so far; adding unused trending video {nxt['id']} "
+                f"{nxt.get('title', '')!r} for the remaining {count - made}.")
+            queue.append((nxt, count - made))
         video, n = queue.pop(0)
+        tried.add(str(video["id"]))
         n = min(n, count - made)
         k += 1
         log(f"Rendering {n} short(s) from {video['id']} {video.get('title', '')!r}")
@@ -754,15 +860,16 @@ def run(args, log=print, drive_factory=None) -> int:
             files = []
         results.append((video, files))
         made += len(files)
-        short = n - len(files)
-        if short > 0 and not queue and spare and made < count and len(results) < MAX_SOURCES + 2:
-            log(f"  {video['id']} gave {len(files)} of {n}; topping up from the next trending CC video.")
-            queue.append((spare.pop(0), count - made))
+        if len(files) < n:
+            log(f"  {video['id']} gave {len(files)} of {n} short(s).")
     results = [(v, f) for v, f in results if f]
     if not results:
         raise SystemExit("No shorts were produced.")
     if made < count:
-        log(f"Made {made} of {count} short(s).")
+        log(f"::warning::Made {made} of {count} short(s): no more unused "
+            + ("Creative Commons videos" if manual else "English Creative Commons videos" if lang_code(cfg.get("drive_language", "en")) == "en"
+               else "matching Creative Commons videos")
+            + f" gave enough usable shorts after {k} source video(s). Nothing was reused.")
     if manual:
         sharedmod.push_used(shared, ids, "manual", log=log)
     folder, sources = stage(results, date, manual, log=log, cfg=cfg)

@@ -377,11 +377,52 @@ async function handle(event) {
       return json(200, d);
     }
 
+    if (path === "/api/drive-lookup" && method === "GET") {
+      const link = String(qs(url, "url", "") || "").trim();
+      if (!link || link.length > 500) return json(400, { error: "Paste a YouTube link." });
+      const id = ytcc.videoIdFrom(link);
+      if (!id) return json(400, { error: "That is not a valid YouTube video link. Use a watch, youtu.be or shorts link." });
+      const v = await ytcc.lookup(id);
+      if (!v) return json(404, { error: "That video was not found (it may be private or deleted).", video_id: id });
+      try {
+        const used = await usedVideoIds();
+        if (used.has(id)) { v.used = true; v.used_on = (used.dates || {})[id] || ""; }
+      } catch { /* badge only */ }
+      if (!v.creative_commons) {
+        v.error = `This video is not Creative Commons (licence: ${v.license === "youtube" ? "standard YouTube licence" : (v.license || "unknown")}). Only Creative Commons videos can be used.`;
+      } else if (v.privacy && v.privacy !== "public" && v.privacy !== "unlisted") {
+        v.error = "This video is not available (private).";
+      }
+      return json(200, { ok: !v.error, video: v });
+    }
+
     if (path === "/api/drive-manual" && method === "POST") {
       const body = readBody(event);
       const raw = Array.isArray(body.video_ids) ? body.video_ids : String(body.video_ids || "").split(/[\s,]+/);
-      const ids = [...new Set(raw.map(x => String(x).trim()).filter(x => /^[\w-]{11}$/.test(x)))].slice(0, 10);
+      const links = Array.isArray(body.links) ? body.links : String(body.links || "").split(/\s+/).filter(Boolean);
+      const parsed = [];
+      for (const x of [...raw, ...links]) {
+        const t = String(x).trim();
+        if (!t) continue;
+        const id = ytcc.videoIdFrom(t);
+        if (!id) {
+          if (links.includes(x) || /[\/.]|^https?:/i.test(t)) {
+            return json(400, { error: `Not a valid YouTube video link: ${t.slice(0, 80)}` });
+          }
+          continue;   // stray text among ids is dropped, as before
+        }
+        parsed.push(id);
+      }
+      const ids = [...new Set(parsed)].slice(0, 10);
       if (!ids.length) return json(400, { error: "Choose one or more videos." });
+      if (links.length) {
+        // Pasted links: verify the licence here too (the workflow re-checks it as well).
+        for (const id of [...new Set(links.map(l => ytcc.videoIdFrom(l)).filter(Boolean))]) {
+          const v = await ytcc.lookup(id);
+          if (!v) return json(400, { error: `Video ${id} was not found (it may be private or deleted).` });
+          if (!v.creative_commons) return json(400, { error: `"${v.title}" is not Creative Commons. Only Creative Commons videos can be used.` });
+        }
+      }
       const count = Math.max(1, Math.min(50, parseInt(body.count, 10) || 9));
       const rk = gh.keyFor(body.repo || "");
       const run = await gh.withRepo(rk, () => gh.dispatch("daily-drive.yml", {
@@ -533,7 +574,7 @@ async function reposStatus() {
   return { repos: repoList(), two_repos: gh.twoRepos(), primary: gh.primaryKey(), daily_repo: daily };
 }
 
-const SHARED_KEYS = ["drive_enabled", "drive_daily_count", "artifact_mode", "keep_artifacts", "artifact_budget_mb",
+const SHARED_KEYS = ["drive_enabled", "drive_daily_count", "drive_language", "drive_language_mode", "artifact_mode", "keep_artifacts", "artifact_budget_mb",
   "runner_whisper_model", "drive_max_minutes", "daily_runner", "uploads_enabled", "shorts_per_day", "clips",
   "per_day", "daily_uploads", "post_window_start", "post_window_end", "times", "times_manual", "topics",
   "language", "region", "min_views", "window_days", "min_minutes", "max_minutes", "blocklist", "preset"];
@@ -695,6 +736,8 @@ async function driveStatus(url) {
       connected: await driveConnected(),
       drive_enabled: config.drive_enabled,
       drive_daily_count: config.drive_daily_count,
+      drive_language: config.drive_language === undefined ? "en" : config.drive_language,
+      drive_language_mode: config.drive_language_mode || "declared",
       keep_artifacts: config.keep_artifacts,
       today: date,
       path_daily: `Clipper/${date}`,

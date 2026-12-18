@@ -48,6 +48,11 @@ function normalizeConfig(cfg, incoming) {
   cfg.drive_max_minutes = intIn(cfg.drive_max_minutes, 45, 5, 240);
   { const r = String(cfg.daily_runner || "").trim().toLowerCase(); cfg.daily_runner = r === "public" ? "public" : "private"; }
   cfg.drive_daily_count = intIn(cfg.drive_daily_count, 9, 1, MAX_SHORTS_PER_DAY);
+  let dl = cfg.drive_language === undefined || cfg.drive_language === null ? "en"
+    : String(cfg.drive_language).trim().toLowerCase().split("-")[0];
+  cfg.drive_language = /^[a-z]{2,3}$/.test(dl || "en") ? dl : "en";
+  const lm = String(cfg.drive_language_mode || "declared").trim().toLowerCase();
+  cfg.drive_language_mode = ["declared", "strict", "any"].includes(lm) ? lm : "declared";
   cfg.post_window_start = cfg.post_window_start || "08:00";
   cfg.post_window_end = cfg.post_window_end || "22:00";
   if (incoming.times !== undefined && incoming.times_manual === undefined) {

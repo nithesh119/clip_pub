@@ -123,6 +123,14 @@ async function candidates(opts) {
       const det = it.contentDetails || {};
       if (det.contentRating && det.contentRating.ytRating === "ytAgeRestricted") continue;
       const sn = it.snippet || {};
+      // Language: relevanceLanguage only biases the search, so drop videos whose declared language
+      // (audio language first, then metadata language) is a different language. Videos without any
+      // declared language are kept (YouTube often omits it), so English videos are not lost.
+      if (o.language && o.strict_language !== false) {
+        const want = String(o.language).toLowerCase().split("-")[0];
+        const declared = String(sn.defaultAudioLanguage || sn.defaultLanguage || "").toLowerCase().split("-")[0];
+        if (declared && declared !== want) continue;
+      }
       if (skipMusic && String(sn.categoryId) === "10") continue;
       if (skipTitles && skipTitle(sn.title, true)) continue;
       const ch = sn.channelId || "";
@@ -146,6 +154,7 @@ async function candidates(opts) {
         url: `https://www.youtube.com/watch?v=${it.id}`,
         thumbnail: (sn.thumbnails && (sn.thumbnails.medium || sn.thumbnails.default) || {}).url || "",
         categoryId: sn.categoryId,
+        language: sn.defaultAudioLanguage || sn.defaultLanguage || "",
       };
       rec.score = score(rec);
       videos.push(rec);
@@ -162,4 +171,51 @@ function attribution(v) {
   return `Courtesy: "${String(v.title || v.source_title || "").replace(/"/g, "'")}" by ${v.channel || v.source_channel || ""} (CC BY) ${link}`;
 }
 
-module.exports = { candidates, score, isoDuration, skipTitle, TITLE_SKIP, attribution };
+const YT_HOSTS = new Set(["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be",
+  "www.youtu.be", "youtube-nocookie.com", "www.youtube-nocookie.com"]);
+
+/** A bare 11-char id or a YouTube link (watch, youtu.be, shorts, embed, live; extra query params ok)
+ *  -> video id, else "". Only YouTube hosts are accepted. */
+function videoIdFrom(text) {
+  let x = String(text || "").trim().replace(/^<|>$/g, "");
+  if (/^[\w-]{11}$/.test(x)) return x;
+  if (!/^https?:\/\//i.test(x)) {
+    if (/^(www\.|m\.)?(youtube\.com|youtu\.be)\//i.test(x)) x = "https://" + x;
+    else return "";
+  }
+  let u;
+  try { u = new URL(x); } catch { return ""; }
+  const host = u.hostname.toLowerCase();
+  if (!YT_HOSTS.has(host)) return "";
+  let vid = "";
+  const parts = u.pathname.split("/").filter(Boolean);
+  if (host === "youtu.be" || host === "www.youtu.be") vid = parts[0] || "";
+  else if (parts[0] === "watch") vid = u.searchParams.get("v") || "";
+  else if (parts.length >= 2 && ["shorts", "embed", "live", "v"].includes(parts[0])) vid = parts[1];
+  return /^[\w-]{11}$/.test(vid) ? vid : "";
+}
+
+/** Look up one video and report its licence (verified on videos.list, never from the link). */
+async function lookup(id) {
+  const data = await yt("videos", { part: "snippet,statistics,contentDetails,status", id });
+  const it = (data.items || [])[0];
+  if (!it) return null;
+  const sn = it.snippet || {}, st = it.status || {}, det = it.contentDetails || {};
+  const dur = isoDuration(det.duration);
+  return {
+    id: it.id,
+    title: sn.title || "",
+    channel: sn.channelTitle || "",
+    views: +((it.statistics || {}).viewCount || 0),
+    duration_sec: dur,
+    duration: `${Math.round(dur / 60)} min`,
+    license: st.license || "",
+    creative_commons: st.license === "creativeCommon",
+    privacy: st.privacyStatus || "",
+    language: sn.defaultAudioLanguage || sn.defaultLanguage || "",
+    url: `https://www.youtube.com/watch?v=${it.id}`,
+    thumbnail: (sn.thumbnails && (sn.thumbnails.medium || sn.thumbnails.default) || {}).url || "",
+  };
+}
+
+module.exports = { candidates, score, isoDuration, skipTitle, TITLE_SKIP, attribution, videoIdFrom, lookup };

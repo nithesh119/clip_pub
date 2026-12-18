@@ -86,3 +86,71 @@ test("courtesy line uses the youtu.be short link for YouTube videos", () => {
   const line = ytcc.attribution({ title: 'Say "hi"', channel: "Edu", url: "https://www.youtube.com/watch?v=dQw4w9wgXcQ" });
   assert.equal(line, `Courtesy: "Say 'hi'" by Edu (CC BY) https://youtu.be/dQw4w9wgXcQ`);
 });
+
+test("language: relevanceLanguage is sent and videos declared in another language are dropped", async () => {
+  const calls = [];
+  const mk = (id, audio, meta) => { const v = video({ id, title: "Talk " + id }); if (audio) v.snippet.defaultAudioLanguage = audio; if (meta) v.snippet.defaultLanguage = meta; return v; };
+  mock.method(global, "fetch", async (url) => {
+    const u = String(url);
+    calls.push(u);
+    if (u.includes("/search?")) return { ok: true, json: async () => searchItems(["ENVIDEO0001", "HIVIDEO0001", "ENGBVIDEO01", "NOLANGVID01", "HIMETA00001"]) };
+    if (u.includes("/videos?")) return { ok: true, json: async () => ({ items: [
+      mk("ENVIDEO0001", "en-US"), mk("HIVIDEO0001", "hi"), mk("ENGBVIDEO01", "en-GB"), mk("NOLANGVID01"), mk("HIMETA00001", "", "hi"),
+    ] }) };
+    throw new Error("unexpected " + u);
+  });
+  const res = await ytcc.candidates({ language: "en", max_search_calls: 1 });
+  mock.restoreAll();
+  assert.deepEqual(res.videos.map(v => v.id).sort(), ["ENGBVIDEO01", "ENVIDEO0001", "NOLANGVID01"]);
+  assert.ok(calls.some(c => c.includes("/search?") && c.includes("relevanceLanguage=en")));
+});
+
+test("language: Any language keeps everything and sends no relevanceLanguage", async () => {
+  const calls = [];
+  mock.method(global, "fetch", async (url) => {
+    const u = String(url);
+    calls.push(u);
+    if (u.includes("/search?")) return { ok: true, json: async () => searchItems(["ENVIDEO0001", "HIVIDEO0001"]) };
+    if (u.includes("/videos?")) {
+      const a = video({ id: "ENVIDEO0001" }); a.snippet.defaultAudioLanguage = "en";
+      const b = video({ id: "HIVIDEO0001" }); b.snippet.defaultAudioLanguage = "hi";
+      return { ok: true, json: async () => ({ items: [a, b] }) };
+    }
+    throw new Error("unexpected " + u);
+  });
+  const res = await ytcc.candidates({ language: "", max_search_calls: 1 });
+  mock.restoreAll();
+  assert.equal(res.videos.length, 2);
+  assert.ok(!calls.some(c => c.includes("relevanceLanguage=")));
+});
+
+test("manual listing route passes the chosen language through", async () => {
+  const fs = require("fs"), os = require("os"), path = require("path");
+  process.env.DASHBOARD_PASSWORD = process.env.DASHBOARD_PASSWORD || "correct-horse";
+  process.env.SESSION_SECRET = process.env.SESSION_SECRET || "session-secret-for-tests";
+  process.env.ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || "enc-key-for-tests";
+  process.env.BLOB_DIR = process.env.BLOB_DIR || fs.mkdtempSync(path.join(os.tmpdir(), "shorts-blobs-lang-"));
+  process.env.GITHUB_REPO = process.env.GITHUB_REPO || "owner/shorts";
+  const auth = require("../lib/auth");
+  const { handle } = require("../lib/handler");
+  const calls = [];
+  mock.method(global, "fetch", async (url) => {
+    const u = String(url);
+    calls.push(u);
+    if (u.includes("/search?")) return { ok: true, json: async () => searchItems(["HIVIDEO0001", "ENVIDEO0001"]) };
+    if (u.includes("/videos?")) {
+      const a = video({ id: "HIVIDEO0001" }); a.snippet.defaultAudioLanguage = "hi";
+      const b = video({ id: "ENVIDEO0001" }); b.snippet.defaultAudioLanguage = "en";
+      return { ok: true, json: async () => ({ items: [a, b] }) };
+    }
+    if (u.includes("api.github.com")) return { ok: false, status: 404, json: async () => ({}), text: async () => "{}" };
+    throw new Error("unexpected " + u);
+  });
+  const { header } = auth.login("correct-horse", "10.0.0.7");
+  const r = await handle({ httpMethod: "GET", path: "/api/cc-preview", rawUrl: "https://x/api/cc-preview?include_used=1&language=hi",
+    headers: { cookie: header.split(";")[0] } });
+  mock.restoreAll();
+  assert.equal(r.statusCode, 200, r.body);
+  assert.deepEqual(JSON.parse(r.body).videos.map(v => v.id), ["HIVIDEO0001"]);
+  assert.ok(calls.some(c => c.includes("relevanceLanguage=hi")));
+});

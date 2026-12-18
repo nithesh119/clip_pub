@@ -213,7 +213,11 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="shorts.py gate")
     ap.add_argument("--workflow", default="drive", choices=["drive", "youtube"])
     a = ap.parse_args(argv)
-    ok = gate(a.workflow)
+    try:
+        ok = gate(a.workflow)
+    except Exception as e:  # noqa: BLE001 - the gate must never fail the job; continue and let the run decide
+        print(f"Gate check failed ({type(e).__name__}: {e}); continuing with the run.")
+        ok = True
     out = os.environ.get("GITHUB_OUTPUT")
     if out:
         with open(out, "a", encoding="utf-8") as fh:

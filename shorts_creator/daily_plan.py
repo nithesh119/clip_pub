@@ -6,6 +6,8 @@ token only needs the Contents permission it already has.
 """
 from __future__ import annotations
 
+import re
+
 from datetime import datetime, timedelta, timezone
 
 MAX_SHORTS_PER_DAY = 50
@@ -92,6 +94,14 @@ def normalize_config(cfg: dict) -> dict:
     runner = str(cfg.get("daily_runner") or "").strip().lower()
     cfg["daily_runner"] = runner if runner in ("private", "public") else "private"
     cfg["drive_daily_count"] = _int(cfg.get("drive_daily_count"), DEFAULT_DRIVE_COUNT, 1, MAX_SHORTS_PER_DAY)
+    # Language of the daily Drive sources (default English). "" = any language.
+    dl = cfg.get("drive_language")
+    dl = "en" if dl is None else str(dl).strip().lower().split("-")[0]
+    cfg["drive_language"] = dl if re.fullmatch(r"[a-z]{2,3}", dl or "en") else "en"
+    # How daily sources are kept to that language: declared (drop other declared languages, keep undeclared),
+    # strict (keep only videos declared in that language), any (no language filter).
+    lm = str(cfg.get("drive_language_mode") or "declared").strip().lower()
+    cfg["drive_language_mode"] = lm if lm in ("declared", "strict", "any") else "declared"
     cfg["post_window_start"] = cfg.get("post_window_start") or DEFAULT_WINDOW_START
     cfg["post_window_end"] = cfg.get("post_window_end") or DEFAULT_WINDOW_END
     cfg["times_manual"] = _bool(cfg.get("times_manual"), False)

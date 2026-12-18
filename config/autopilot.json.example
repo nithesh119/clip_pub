@@ -36,5 +36,7 @@
   "artifact_budget_mb": 450,
   "runner_whisper_model": "base",
   "drive_max_minutes": 45,
-  "daily_runner": "private"
+  "daily_runner": "private",
+  "drive_language": "en",
+  "drive_language_mode": "declared"
 }

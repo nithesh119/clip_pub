@@ -7,11 +7,32 @@ import sys
 from shorts_creator.utils import safe_console
 
 safe_console()   # emoji / Hindi titles must never crash a cp1252 Windows console
+
+# Early workflow steps (gate, drive names/artifact) run BEFORE `pip install` on GitHub runners:
+# dispatch them first, using only the standard library (no numpy / pipeline import).
+if len(sys.argv) > 1 and sys.argv[1] in ("gate", "drive"):
+    _cmd = sys.argv[1]
+    _drive_action = (sys.argv[2] if len(sys.argv) > 2 else "run").lower() if _cmd == "drive" else ""
+    if _cmd == "gate" or _drive_action in ("names", "artifact"):
+        if _cmd == "gate":
+            from shorts_creator.shared_state import main as _early_main
+            sys.exit(_early_main(sys.argv[2:]))
+        from shorts_creator.daily_drive import main as _early_main
+        try:
+            sys.exit(_early_main(sys.argv[2:]))
+        except Exception as _e:  # noqa: BLE001 - never fail the job because of the artifact copy
+            print(f"drive {_drive_action}: skipped ({type(_e).__name__}: {_e})", file=sys.stderr)
+            if _drive_action == "artifact":
+                _out = __import__("os").environ.get("GITHUB_OUTPUT")
+                if _out:
+                    with open(_out, "a", encoding="utf-8") as _fh:
+                        _fh.write("upload=false\n")
+            sys.exit(0)
+
 from shorts_creator.settings import startup  # noqa: E402
 startup(log=lambda m: print(m, file=sys.stderr))  # keys.txt -> .env (masked messages), then load .env
 
-from shorts_creator.pipeline import Options, run_pipeline  # noqa: E402
-from shorts_creator import effects as effectsmod  # noqa: E402
+# pipeline (numpy, OpenCV, ...) is imported lazily inside main(), after the early commands above.
 
 
 def num_clips_arg(v: str) -> int:
@@ -61,7 +82,24 @@ def timecode_arg(v: str):
         raise argparse.ArgumentTypeError(str(e))
 
 
+Options = run_pipeline = effectsmod = None   # filled by _load_heavy(); placeholders so tests can patch them
+
+
+def _load_heavy():
+    """Import the numpy/cv2 pipeline lazily and expose it on this module (tests monkeypatch shorts.run_pipeline)."""
+    global Options, run_pipeline, effectsmod
+    from shorts_creator import pipeline as pipemod
+    from shorts_creator import effects as _effects
+    if Options is None:
+        Options = pipemod.Options
+    if run_pipeline is None:          # keep a patched replacement (tests)
+        run_pipeline = pipemod.run_pipeline
+    if effectsmod is None:
+        effectsmod = _effects
+
+
 def main():
+    _load_heavy()
     if len(sys.argv) > 1 and sys.argv[1] in ("upload", "youtube", "postiz", "autopilot", "drive", "gate"):
         cmd = sys.argv[1]
         if cmd == "postiz":

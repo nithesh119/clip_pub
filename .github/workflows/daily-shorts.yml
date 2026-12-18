@@ -72,18 +72,18 @@ jobs:
           python3 shorts.py gate --workflow youtube
 
       - uses: actions/setup-python@v5
-        if: steps.gate.outputs.proceed != 'false'
+        if: steps.gate.outcome == 'success' && steps.gate.outputs.proceed == 'true'
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements.txt
 
       - name: Record job start (for the minutes estimate)
-        if: steps.gate.outputs.proceed != 'false'
+        if: steps.gate.outcome == 'success' && steps.gate.outputs.proceed == 'true'
         run: echo "JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"
 
       - name: Cache ffmpeg / font packages
-        if: steps.gate.outputs.proceed != 'false'
+        if: steps.gate.outcome == 'success' && steps.gate.outputs.proceed == 'true'
         id: aptcache
         uses: actions/cache@v4
         with:
@@ -91,7 +91,7 @@ jobs:
           key: apt-debs-v1-${{ runner.os }}
 
       - name: Install ffmpeg and fonts (from the cache when possible)
-        if: steps.gate.outputs.proceed != 'false'
+        if: steps.gate.outcome == 'success' && steps.gate.outputs.proceed == 'true'
         run: |
           mkdir -p ~/.apt-debs/partial
           PKGS="ffmpeg fonts-noto-core fonts-noto-ui-core fonts-noto-color-emoji"
@@ -105,7 +105,7 @@ jobs:
           sudo chown -R "$USER" ~/.apt-debs
 
       - name: Cache whisper / Hugging Face models
-        if: steps.gate.outputs.proceed != 'false'
+        if: steps.gate.outcome == 'success' && steps.gate.outputs.proceed == 'true'
         uses: actions/cache@v4
         with:
           path: |
@@ -115,11 +115,11 @@ jobs:
           restore-keys: whisper-${{ runner.os }}-
 
       - name: Install Python dependencies
-        if: steps.gate.outputs.proceed != 'false'
+        if: steps.gate.outcome == 'success' && steps.gate.outputs.proceed == 'true'
         run: pip install -r requirements.txt
 
       - name: Write .env from GitHub secrets (never committed)
-        if: steps.gate.outputs.proceed != 'false'
+        if: steps.gate.outcome == 'success' && steps.gate.outputs.proceed == 'true'
         env:
           POSTIZ_API_KEY: ${{ secrets.POSTIZ_API_KEY }}
           POSTIZ_API_URL: ${{ secrets.POSTIZ_API_URL }}
@@ -145,7 +145,7 @@ jobs:
           python3 .github/scripts/write_env.py
 
       - name: Run autopilot
-        if: steps.gate.outputs.proceed != 'false'
+        if: steps.gate.outcome == 'success' && steps.gate.outputs.proceed == 'true'
         env:
           SHORTS_RUN_STATUS: state/run-status.json
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
@@ -174,10 +174,10 @@ jobs:
           [ -n "$IN_SOURCE" ] && ARGS+=(--source "$IN_SOURCE")
           [ -n "$IN_PICK" ] && ARGS+=(--pick "$IN_PICK")
           if [ "$IN_DRY_RUN" = "true" ]; then ARGS+=(--dry-run); fi
-          python shorts.py "${ARGS[@]}"
+          python3 shorts.py "${ARGS[@]}"
 
       - name: Upload shorts as an artifact (7 days)
-        if: ${{ steps.gate.outputs.proceed != 'false' && (always()) }}
+        if: ${{ !cancelled() && steps.gate.outcome == 'success' && steps.gate.outputs.proceed == 'true' && always() }}
         uses: actions/upload-artifact@v4
         with:
           name: daily-shorts-${{ github.run_id }}
@@ -190,11 +190,11 @@ jobs:
           retention-days: 7
 
       - name: Estimate Actions minutes (run summary + state/minutes-<workflow>.json)
-        if: ${{ steps.gate.outputs.proceed != 'false' && (!cancelled()) }}
+        if: ${{ !cancelled() && steps.gate.outcome == 'success' && steps.gate.outputs.proceed == 'true' }}
         run: python3 .github/scripts/record_minutes.py
 
       - name: Commit posted history and the YouTube carry-over queue
-        if: ${{ steps.gate.outputs.proceed != 'false' && (!cancelled()) }}
+        if: ${{ !cancelled() && steps.gate.outcome == 'success' && steps.gate.outputs.proceed == 'true' }}
         run: |
           git add -f state/minutes-*.json 2>/dev/null || true
           git add -f state/posted.json state/yt_queue.json || true

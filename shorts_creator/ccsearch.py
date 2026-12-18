@@ -283,6 +283,9 @@ def _from_video_item(it: dict, now: datetime) -> dict | None:
         "comments": int(stats.get("commentCount") or 0),
         "duration_sec": parse_iso_duration(cd.get("duration") or ""),
         "privacy": st.get("privacyStatus") or "",
+        # Declared language: audio language first, then the metadata language ("" = not declared).
+        "audio_language": sn.get("defaultAudioLanguage") or "",
+        "default_language": sn.get("defaultLanguage") or "",
     }
     if v["live"] == "none":
         v["live"] = ""

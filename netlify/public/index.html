@@ -169,6 +169,7 @@
         </div>
         <div class="opts">
           <label>Daily shorts to Drive <input id="drcount" type="number" min="1" max="50" step="1" value="9"></label>
+          <label>Daily video language <select id="drlang"><option value="en">English (default)</option><option value="hi">Hindi</option><option value="ml">Malayalam</option><option value="es">Spanish</option><option value="ta">Tamil</option><option value="te">Telugu</option><option value="fr">French</option><option value="de">German</option><option value="">Any language</option></select></label>
           <label>GitHub artifact copy (newest 3 days) <select id="drart"><option value="preview">Small preview copies (default, ~35 MB a day)</option><option value="full">Full quality (may pass the 500 MB limit)</option><option value="off">Off — Google Drive only</option></select></label>
         </div>
         <p class="ytinfo">Google Drive is the main store. Free private repos get 500 MB of artifact storage; a copy that would pass 450 MB is skipped with a warning. If a Drive upload fails, the full set is still kept as an artifact so the next run can retry. In a public repository anyone can download artifacts and read run logs.</p>
@@ -182,8 +183,10 @@
         <div id="drlinks" class="ytinfo"></div>
 
         <div class="sec">Manual creation → Clipper/<span id="drtoday">DD-MM-YYYY</span>/ManualCreation</div>
-        <div class="row"><input id="mtopics" type="search" placeholder="Topics (optional), e.g. science talk"><button type="button" class="sm ghost" id="mload">List trending CC videos</button></div>
+        <div class="row"><input id="mtopics" type="search" placeholder="Topics (optional), e.g. science talk"><select id="mlang" title="Language of the trending videos" style="width:auto"><option value="en">English</option><option value="hi">Hindi</option><option value="ml">Malayalam</option><option value="es">Spanish</option><option value="ta">Tamil</option><option value="te">Telugu</option><option value="fr">French</option><option value="de">German</option><option value="">Any language</option></select><button type="button" class="sm ghost" id="mload">List trending CC videos</button></div>
         <div id="mlist" class="ytinfo" style="margin-top:10px">Press List trending CC videos. Tick one or more.</div>
+        <div class="row" style="margin-top:10px"><input id="mlink" type="url" placeholder="Or paste a YouTube link (watch, youtu.be or shorts)"><button type="button" class="sm ghost" id="mlinkadd">Check link</button></div>
+        <div id="mlinkbox" class="ytinfo" style="margin-top:10px"></div>
         <div class="opts" style="margin-top:10px">
           <label>Shorts count <input id="mcount" type="number" min="1" max="50" step="1" value="9"></label>
           <label>Selected <input id="msel" readonly value="0 video(s)"></label>

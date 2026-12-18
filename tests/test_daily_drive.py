@@ -122,7 +122,8 @@ def test_daily_drive_workflow():
     art = next(s for s in job["steps"] if s.get("uses", "").startswith("actions/upload-artifact"))
     assert art["with"]["retention-days"] == 3
     assert art["with"]["name"] == "${{ steps.names.outputs.artifact }}"
-    assert "always() && steps.art.outputs.upload == 'true'" in art["if"]
+    assert "steps.art.outputs.upload == 'true'" in art["if"] and "!cancelled()" in art["if"]
+    assert "steps.gate.outcome == 'success'" in art["if"]
     gate = next(s for s in job["steps"] if s.get("id") == "gate")
     assert "gate --workflow drive" in gate["run"] and gate["env"]["REPO_VISIBILITY"]
     assert art["with"]["path"] == "output/artifact/"
